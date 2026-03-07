@@ -63,5 +63,13 @@ cargo test -- --nocapture
 3. **Local Sovereignty**: Private keys remain secure and local, following the "Ghost Protocol".
 
 ---
+
+## ⚖️ License & Open Source
+
+**BlackChannel** is **Free and Open Source Software** released under the **GNU General Public License v3.0 (GPLv3)**. 
+
+Just like the Linux Kernel, this code is free to be studied, modified, and distributed. We believe in the sovereignty of the user and the power of mathematical anonymity for all.
+
+---
 *Developed by Douglas Scarello. Part of the Alpha Romeo Cyber-Security Project.*
 *Architect: Specialist-Grade Anonymity Research.*
