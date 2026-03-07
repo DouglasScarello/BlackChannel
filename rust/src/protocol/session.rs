@@ -47,12 +47,16 @@ impl SecureSession {
     }
 
     pub fn encrypt(&mut self, payload: &[u8]) -> Result<Vec<u8>> {
-        let cipher = ChaCha20Poly1305::new(&self.key.into());
         self.tx_counter += 1;
+        self.encrypt_with_counter(payload, self.tx_counter)
+    }
 
+    pub fn encrypt_with_counter(&mut self, payload: &[u8], counter: u32) -> Result<Vec<u8>> {
+        let cipher = ChaCha20Poly1305::new(&self.key.into());
+        
         let mut nonce_bytes = [0u8; 12];
         nonce_bytes[..8].copy_from_slice(&self.nonce_prefix);
-        nonce_bytes[8..].copy_from_slice(&self.tx_counter.to_be_bytes());
+        nonce_bytes[8..].copy_from_slice(&counter.to_be_bytes());
         
         let nonce = Nonce::from_slice(&nonce_bytes);
         
@@ -161,5 +165,9 @@ impl SecureSession {
 
     pub fn should_rekey(&self) -> bool {
         self.tx_counter > 1_000_000
+    }
+
+    pub fn tx_counter(&self) -> u32 {
+        self.tx_counter
     }
 }

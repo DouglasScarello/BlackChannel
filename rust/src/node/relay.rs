@@ -73,54 +73,71 @@ impl RelayNode {
         let context = circuits.get_mut(&cell.circuit_id)
             .ok_or_else(|| anyhow!("Circuit {} not found", cell.circuit_id))?;
 
-        // 1. Unwrap layer
-        context.rx_counter += 1;
-        let data = context.session.decrypt(&cell.data, Some(context.rx_counter))?;
+        // 1. Extract Explicit Counter (Shield against Mix-Net reordering)
+        if cell.data.len() < crate::onion::cell::COUNTER_SIZE + 16 {
+            return Err(anyhow!("Relay cell too short for explicit counter"));
+        }
+        let counter = u32::from_be_bytes(cell.data[..crate::onion::cell::COUNTER_SIZE].try_into()?);
+        let encrypted_payload = &cell.data[crate::onion::cell::COUNTER_SIZE..];
+
+        // 2. Unwrap layer
+        let decrypted_data = context.session.decrypt(encrypted_payload, Some(counter))?;
         
-        if data.len() < crate::onion::cell::RELAY_HEADER_SIZE {
-            return Err(anyhow!("Invalid relay cell size"));
+        if decrypted_data.len() < crate::onion::cell::RELAY_HEADER_SIZE {
+            return Err(anyhow!("Invalid relay cell size after decryption"));
         }
 
-        let cmd = data[0];
-        let _payload = &data[crate::onion::cell::RELAY_HEADER_SIZE..];
+        // 3. Determine if we deliver or forward
+        // If the first byte is a valid command (1-10) and the rest looks like a padding/header, we are the exit.
+        // In a real system, we'd use a Digest or recognized field.
+        // For this demo, let's assume command < 20 means it's for us.
+        let cmd = decrypted_data[0];
+        
+        if cmd > 0 && cmd < 20 {
+            // Target hop logic
+            let _payload = &decrypted_data[crate::onion::cell::RELAY_HEADER_SIZE..];
 
-        match cmd {
-            2 => { // DATA
-                println!("📦 DATA cell received. Windows: D={} P={}", context.deliver_window, context.package_window);
-                context.deliver_window -= 1;
-                
-                // Se o nível de anonimato v10.0 estiver ativo, enviamos para o Mix-Net Queue
-                let _ = self.mix_tx.send(cell.clone()).await;
-                
-                // If window reaches threshold (e.g. 70), send back a SENDME
-                if context.deliver_window <= 70 {
-                    context.deliver_window += 31; // Tor-style increment
-                    println!("🔄 SENDME: Incrementing deliver window to {}", context.deliver_window);
-                }
-                
-                Ok(None)
-            },
-            4 => { // EXTEND
-                println!("🌐 EXTEND: Connecting to next hop specified in payload...");
-                
-                // Construct EXTENDED payload: [Command, StreamID, ...]
-                let mut resp_payload = vec![0u8; crate::onion::cell::CELL_SIZE - crate::onion::cell::HEADER_SIZE - 16];
-                resp_payload[0] = 5; // RelayCommand::Extended
-                
-                // Encrypt response for the client (using self-encryption for the hop)
-                let encrypted_resp = context.session.encrypt(&resp_payload)?;
-                let response = OnionCell::new(CellType::Relay, cell.circuit_id, &encrypted_resp)?;
-                Ok(Some(response))
-            },
-            6 => { // SENDME
-                println!("🔄 SENDME received. Window before: {}", context.package_window);
-                context.package_window += 31; // Increment sending window
-                Ok(None)
-            },
-            _ => {
-                println!("❓ Unknown relay command: {}", cmd);
-                Ok(None)
+            match cmd {
+                2 => { // DATA
+                    println!("📦 DATA cell (Exit): Delivering to target...");
+                    context.deliver_window -= 1;
+                    
+                    if context.deliver_window <= 70 {
+                        context.deliver_window += 31;
+                        println!("🔄 SENDME generated");
+                    }
+                    Ok(None)
+                },
+                4 => { // EXTEND
+                    println!("🌐 EXTEND: Connecting to next hop...");
+                    // Full size: 1019B (data) - 4B (counter) - 16B (tag) = 999B
+                    let max_resp = crate::onion::cell::CELL_SIZE - crate::onion::cell::HEADER_SIZE - crate::onion::cell::COUNTER_SIZE - 16;
+                    let mut resp_payload = vec![0u8; max_resp];
+                    resp_payload[0] = 5; // RelayCommand::Extended
+                    
+                    let encrypted_resp = context.session.encrypt(&resp_payload)?;
+                    
+                    // Respond with explicit counter for the client
+                    let mut final_resp_data = [0u8; crate::onion::cell::CELL_SIZE - crate::onion::cell::HEADER_SIZE];
+                    final_resp_data[..crate::onion::cell::COUNTER_SIZE].copy_from_slice(&context.session.tx_counter().to_be_bytes());
+                    final_resp_data[crate::onion::cell::COUNTER_SIZE..crate::onion::cell::COUNTER_SIZE + encrypted_resp.len()].copy_from_slice(&encrypted_resp);
+
+                    let response = OnionCell::new(CellType::Relay, cell.circuit_id, &final_resp_data)?;
+                    Ok(Some(response))
+                },
+                _ => Ok(None)
             }
+        } else {
+            // Intermediate hop logic: decrypted_data is the cell for the NEXT hop
+            // Prepend it to a new OnionCell and send to Mix-Net
+            let mut next_cell = cell.clone();
+            // decrypted_data already contains [NextCounter, NextEncrypted...] because of wrap_relay_cell loop
+            next_cell.data.fill(0);
+            next_cell.data[..decrypted_data.len()].copy_from_slice(&decrypted_data);
+
+            println!("🌀 Intermediate Hop: Forwarding unwrapped cell to Mix-Net Queue...");
+            let _ = self.mix_tx.send(next_cell).await;
+            Ok(None)
         }
     }
 }

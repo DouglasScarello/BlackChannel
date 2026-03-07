@@ -62,41 +62,75 @@ impl CircuitManager {
         self.wrap_relay_cell(RelayCommand::Drop, 0, &[])
     }
 
-    /// Wrap a command and payload into a multi-layered Relay Cell
+    /// Wrap a command and payload into a multi-layered Relay Cell with Explicit Counters
     pub fn wrap_relay_cell(&mut self, cmd: RelayCommand, stream_id: u16, payload: &[u8]) -> Result<OnionCell> {
-        let mut relay_payload = Vec::with_capacity(RELAY_HEADER_SIZE + payload.len());
-        relay_payload.push(cmd as u8);
-        relay_payload.extend_from_slice(&stream_id.to_be_bytes());
-        relay_payload.extend_from_slice(payload);
+        let mut inner_payload = Vec::with_capacity(RELAY_HEADER_SIZE + payload.len());
+        inner_payload.push(cmd as u8);
+        inner_payload.extend_from_slice(&stream_id.to_be_bytes());
+        inner_payload.extend_from_slice(payload);
 
-        // Calculate AEAD overhead: 16B per hop
+        // Calculate overhead: 16B (Tag) + 4B (Counter) per hop
         let n_hops = self.hops.len();
-        let overhead = n_hops * 16;
+        let overhead = n_hops * (16 + crate::onion::cell::COUNTER_SIZE);
         let max_inner = crate::onion::cell::CELL_SIZE - crate::onion::cell::HEADER_SIZE - overhead;
         
-        if relay_payload.len() > max_inner {
-            return Err(anyhow!("Relay payload too large: {} > {}", relay_payload.len(), max_inner));
+        if inner_payload.len() > max_inner {
+            return Err(anyhow!("Relay payload too large: {} > {}", inner_payload.len(), max_inner));
         }
 
-        // Pad to max_inner
-        let mut data = vec![0u8; max_inner];
-        data[..relay_payload.len()].copy_from_slice(&relay_payload);
+        // Pad the inner-most payload
+        let mut current_data = vec![0u8; max_inner];
+        current_data[..inner_payload.len()].copy_from_slice(&inner_payload);
 
-        // Layered encryption (Exit -> Entry)
-        for session in self.hops.iter_mut().rev() {
-            data = session.encrypt(&data)?;
+        // Layered encryption: Exit -> Entry
+        for i in (0..n_hops).rev() {
+            let session = &mut self.hops[i];
+            let counter = &mut self.rx_counters[i]; // No client-side it's TX, but we reuse the field
+            *counter += 1;
+            
+            // 1. Encrypt the data with the current hop's counter
+            let encrypted = session.encrypt_with_counter(&current_data, *counter)?;
+            
+            // 2. Prepare the payload for the PREVIOUS hop (or the final cell)
+            // It consists of [NextHopCounter, EncryptedDataForNextHop]
+            if i > 0 {
+                let mut next_payload = Vec::with_capacity(crate::onion::cell::COUNTER_SIZE + encrypted.len());
+                // The PREVIOUS hop needs the counter for the CURRENT hop
+                next_payload.extend_from_slice(&counter.to_be_bytes());
+                next_payload.extend_from_slice(&encrypted);
+                current_data = next_payload;
+            } else {
+                // For the last hop (H1), we prepend the counter to the final OnionCell data
+                let mut final_data = [0u8; crate::onion::cell::CELL_SIZE - crate::onion::cell::HEADER_SIZE];
+                final_data[..crate::onion::cell::COUNTER_SIZE].copy_from_slice(&counter.to_be_bytes());
+                final_data[crate::onion::cell::COUNTER_SIZE..crate::onion::cell::COUNTER_SIZE + encrypted.len()].copy_from_slice(&encrypted);
+                
+                return OnionCell::new(CellType::Relay, self.circuit_id, &final_data);
+            }
         }
 
-        OnionCell::new(CellType::Relay, self.circuit_id, &data)
+        Err(anyhow!("Circuit logic error"))
     }
-
+ 
     pub fn unwrap_relay_cell(&mut self, cell: OnionCell) -> Result<(RelayCommand, Vec<u8>)> {
         let mut data = cell.data.to_vec();
         
         // Sequential decryption (Entry -> Exit)
-        for (i, session) in self.hops.iter_mut().enumerate() {
-            self.rx_counters[i] += 1;
-            data = session.decrypt(&data, Some(self.rx_counters[i]))?;
+        for i in 0..self.hops.len() {
+            if data.len() < crate::onion::cell::COUNTER_SIZE + 16 {
+                return Err(anyhow!("Relay cell too short to contain counter and tag"));
+            }
+
+            // 1. Extract explicit counter
+            let counter = u32::from_be_bytes(data[..crate::onion::cell::COUNTER_SIZE].try_into()?);
+            let encrypted_data = &data[crate::onion::cell::COUNTER_SIZE..];
+
+            // 2. Decrypt using the explicit counter
+            let session = &mut self.hops[i];
+            data = session.decrypt(encrypted_data, Some(counter))?;
+            
+            // Update local tracking (useful for logging/monitoring)
+            self.rx_counters[i] = counter;
         }
 
         if data.len() < RELAY_HEADER_SIZE {

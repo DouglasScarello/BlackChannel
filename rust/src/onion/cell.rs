@@ -28,6 +28,7 @@ pub enum RelayCommand {
 
 pub const CELL_SIZE: usize = 1024;
 pub const HEADER_SIZE: usize = 5; // 1B Type + 4B CircuitID
+pub const COUNTER_SIZE: usize = 4; // Explicit 32-bit counter for Mix-Net reordering
 pub const RELAY_HEADER_SIZE: usize = 3; // 1B Command + 2B StreamID
 
 #[derive(Zeroize, Clone)]

@@ -10,7 +10,7 @@ def encrypt_payload(key, counter, payload, session_nonce=None):
     prefix = session_nonce if session_nonce else os.urandom(8)
     nonce = prefix + struct.pack(">I", counter)
     ciphertext = chacha.encrypt(nonce, payload, None)
-    return prefix + ciphertext
+    return nonce + ciphertext
 
 def decrypt_payload(key, data):
     chacha = ChaCha20Poly1305(key)
