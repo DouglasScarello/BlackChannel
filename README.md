@@ -1,48 +1,71 @@
 # BLACK CHANNEL 🛡️🔐
 
-**BLACK CHANNEL** is a professional-grade cryptographic communication protocol built from scratch using modern elliptic curve cryptography (ECC).
+**BLACK CHANNEL** is a high-performance, professional-grade cryptographic communication protocol built from the ground up using state-of-the- art elliptic curve cryptography. 
 
-## 🚀 Overview
+It is designed for developers and security enthusiasts who need a mathematically verifiable "Perfect Forward Secrecy" inspired communication layer.
 
-The protocol implements a secure, authenticated, and encrypted channel between two peers without relying on central servers, passwords, or traditional databases.
+---
 
-### 🛡️ Security Features
+## 🚀 Key Architectural Pillars
 
-- **Cryptographic Identity**: Powered by **Ed25519** signatures. Every user is identified by a mathematical hash (SHA256) of their public key.
-- **Authenticated Handshake**: Uses **X25519** (Diffie-Hellman) signed by the permanent identity to prevent Man-in-the-Middle (MITM) attacks.
-- **Key Derivation**: Uses **HKDF-SHA256** to extract and expand shared secrets into high-entropy session keys.
-- **Encrypted Transport**: All messages are protected by **ChaCha20-Poly1305** (AEAD), ensuring both confidentiality and integrity.
-- **Network Robustness**: Custom TCP Framing layer to handle stream fragmentation.
-- **Replay Protection**: Built-in message counters within the AEAD Nonce.
+### 1. Identity & Authenticity (Ed25519)
+Every node in the **BLACK CHANNEL** generates its own identity locally. 
+- **No Passwords**: Identity is a 256-bit private key.
+- **Proof of Origin**: Every message and handshake is digitally signed, making impersonation mathematically impossible without the private key.
+- **User ID**: A unique identifier derived from `SHA256(public_key)`.
 
-## 🛠️ Performance Architecture
+### 2. Perfect Handshake (X25519 + ECDH)
+We implement the **Diffie-Hellman Key Exchange** over Curve25519.
+- **Mutual Authentication**: Handshake keys are signed by the permanent identity to prevent Man-in-the-Middle (MITM) attacks.
+- **Ephemeral Secrets**: Key exchange is session-based. Even if a session key is compromised, previous conversations remain secure.
 
-1.  **Identity Layer** (`identity_generator.py`)
-2.  **Handshake Layer** (`authenticated_handshake.py`)
-3.  **Transport Layer** (`transport.py`)
+### 3. Key Derivation (HKDF-SHA256)
+Raw shared secrets are never used directly as encryption keys. We use **HKDF** (HMAC-based Key Derivation Function) to extract and expand the shared secret into a robust, high-entropy 256-bit session key.
 
-## ⚡ Quick Start
+### 4. Military-Grade Transport (ChaCha20-Poly1305)
+All data transmission uses **AEAD** (Authenticated Encryption with Associated Data).
+- **Encryption**: ChaCha20 stream cipher for high speed.
+- **Integrity**: Poly1305 MAC to detect any tampering or bit-flipping.
+- **Replay Protection**: Built-in 32-bit message counter embedded in the 96-bit Nonce.
 
-### 1. Generate your identity
+---
+
+## 🛠️ Project Structure
+
+- `identity_generator.py`: Generates and secures your cryptographic identity.
+- `transport.py`: The core engine. Implements the TCP server/client, authenticated handshake, and encrypted chat.
+- `authenticated_handshake.py`: Standalone demo of the math behind the secure handshake.
+- `secure_channel.py`: Standalone demo of the AEAD encryption layer.
+
+---
+
+## ⚡ How to Run
+
+### Step 1: Initialize Identity
 ```bash
 python3 identity_generator.py
 ```
+*Creates `identity/` folder with your keys. Only the owner has read permissions (`0o600`).*
 
-### 2. Start the Secure Channel
+### Step 2: Start a Secure Session
 
-**Terminal 1 (Server/Bob)**:
+**Peer A (Server/Bob)**:
 ```bash
 python3 transport.py --server
 ```
 
-**Terminal 2 (Client/Alice)**:
+**Peer B (Client/Alice)**:
 ```bash
 python3 transport.py
 ```
 
-## 📜 Philosophy
+---
 
-In the **BLACK CHANNEL**, identity is math. There are no logins, no sessions, and no central authorities. The private key never leaves your machine. 
+## 🛡️ Security Philosophy
+
+1. **Zero Trust**: No central server, no certificates authorities. 
+2. **Local Sovereignty**: Your private key **never** leaves your device (protected by `.gitignore`).
+3. **Mathematical Trust**: Trust is established via Elliptic Curve math, not usernames or passwords.
 
 ---
-*Created as part of the Alpha Romeo Project.*
+*Developed by Douglas Scarello. Part of the Alpha Romeo Cyber-Security Project.*
