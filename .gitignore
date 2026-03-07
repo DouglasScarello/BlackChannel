@@ -1,6 +1,12 @@
+rust/target/
+rust/Cargo.lock
+rust/poetry.lock
+rust/pyproject.toml
+simulation/
+node/
 identity/
-__pycache__/
 *.pyc
-.agent/
-brain/
-audits/
+__pycache__/
+*.lock
+.DS_Store
+village

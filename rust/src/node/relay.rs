@@ -3,10 +3,14 @@ use crate::protocol::session::SecureSession;
 use anyhow::{Result, anyhow};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
+use tokio::sync::mpsc;
+use crate::onion::mix_net::MixNodeQueue;
 
 pub struct RelayNode {
     /// Active circuits: CircuitID -> Next/Prev Hop info + Session
     circuits: Arc<Mutex<HashMap<u32, CircuitContext>>>,
+    /// Canal para enviar pacotes para o motor de Mix-Net
+    mix_tx: mpsc::Sender<OnionCell>,
 }
 
 pub struct CircuitContext {
@@ -19,15 +23,26 @@ pub struct CircuitContext {
 
 impl RelayNode {
     pub fn new() -> Self {
-        Self {
+        let (tx, rx) = mpsc::channel(1000); // Limite de 1000 células no buffer
+        
+        let node = Self {
             circuits: Arc::new(Mutex::new(HashMap::new())),
-        }
+            mix_tx: tx,
+        };
+
+        // Spawn do motor de Mix-Net & Padding
+        let mix_queue = MixNodeQueue::new(rx, 0.5, 0.7);
+        tokio::spawn(async move {
+            mix_queue.run_multiplexer().await;
+        });
+
+        node
     }
 
-    pub fn handle_cell(&self, cell: OnionCell) -> Result<Option<OnionCell>> {
+    pub async fn handle_cell(&self, cell: OnionCell) -> Result<Option<OnionCell>> {
         match cell.cell_type {
             CellType::Create => self.handle_create(cell),
-            CellType::Relay => self.handle_relay(cell),
+            CellType::Relay => self.handle_relay(cell).await,
             _ => Err(anyhow!("Unsupported cell type for relay: {:?}", cell.cell_type)),
         }
     }
@@ -53,7 +68,7 @@ impl RelayNode {
     }
 
     // RelayCommand::Extend = 4, RelayCommand::Extended = 5
-    fn handle_relay(&self, cell: OnionCell) -> Result<Option<OnionCell>> {
+    async fn handle_relay(&self, cell: OnionCell) -> Result<Option<OnionCell>> {
         let mut circuits = self.circuits.lock().unwrap();
         let context = circuits.get_mut(&cell.circuit_id)
             .ok_or_else(|| anyhow!("Circuit {} not found", cell.circuit_id))?;
@@ -74,9 +89,8 @@ impl RelayNode {
                 println!("📦 DATA cell received. Windows: D={} P={}", context.deliver_window, context.package_window);
                 context.deliver_window -= 1;
                 
-                if context.deliver_window <= 0 {
-                    // In a real system: handle buffer overflow
-                }
+                // Se o nível de anonimato v10.0 estiver ativo, enviamos para o Mix-Net Queue
+                let _ = self.mix_tx.send(cell.clone()).await;
                 
                 // If window reaches threshold (e.g. 70), send back a SENDME
                 if context.deliver_window <= 70 {
@@ -84,7 +98,7 @@ impl RelayNode {
                     println!("🔄 SENDME: Incrementing deliver window to {}", context.deliver_window);
                 }
                 
-                Ok(None) // Forward to next hop (in a full implementation)
+                Ok(None)
             },
             4 => { // EXTEND
                 println!("🌐 EXTEND: Connecting to next hop specified in payload...");

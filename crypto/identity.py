@@ -9,7 +9,8 @@ PUB_FILE = os.path.join(IDENTITY_DIR, "public.key")
 
 def generate_identity(force=False):
     if not os.path.exists(IDENTITY_DIR):
-        os.makedirs(IDENTITY_DIR)
+        os.makedirs(IDENTITY_DIR, mode=0o700)
+    os.chmod(IDENTITY_DIR, 0o700)
 
     if os.path.exists(PRIV_FILE) and not force:
         return False, "Identidade já existe. Use 'rotate' para substituir."

@@ -5,12 +5,13 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 INFO_STR = b"blackchannel-v1"
 
-def derive_session_key(shared_secret):
+def derive_session_key(shared_secret, salt=None):
+    # Salt is typically the transcript hash or a combination of public keys
     return HKDF(
         algorithm=hashes.SHA256(),
         length=32,
-        salt=None,
-        info=INFO_STR,
+        salt=salt,
+        info=INFO_STR, # Use INFO_STR as context for cross-protocol protection
     ).derive(shared_secret)
 
 def generate_ephemeral():

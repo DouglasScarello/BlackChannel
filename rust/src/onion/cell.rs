@@ -30,7 +30,7 @@ pub const CELL_SIZE: usize = 1024;
 pub const HEADER_SIZE: usize = 5; // 1B Type + 4B CircuitID
 pub const RELAY_HEADER_SIZE: usize = 3; // 1B Command + 2B StreamID
 
-#[derive(Zeroize)]
+#[derive(Zeroize, Clone)]
 pub struct OnionCell {
     pub cell_type: CellType,
     pub circuit_id: u32,

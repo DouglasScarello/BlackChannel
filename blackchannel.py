@@ -4,7 +4,8 @@ import sys
 import os
 import shutil
 from crypto import identity
-from network.node import BlackChannelNode
+from node.peer import BlackChannelNode
+# from node.relay import start_relay  # If needed separately
 
 def cmd_identity(args):
     if args.sub == "generate":
@@ -43,7 +44,7 @@ def cmd_connect(args):
             return
 
         if args.hops:
-            from network.circuit import OnionCircuit
+            from node.circuit import OnionCircuit
             from cryptography.hazmat.primitives.asymmetric import ed25519
             import binascii
             

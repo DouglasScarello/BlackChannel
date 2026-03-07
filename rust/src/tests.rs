@@ -146,8 +146,8 @@ mod tests {
         assert_eq!(original_payload, &final_plaintext[..original_payload.len()]);
     }
 
-    #[test]
-    fn test_circuit_building_flow() {
+    #[tokio::test]
+    async fn test_circuit_building_flow() {
         use crate::onion::circuit_manager::CircuitManager;
         use crate::node::relay::RelayNode;
         use crate::onion::cell::CellType;
@@ -168,13 +168,13 @@ mod tests {
 
         // 2. Client sends CREATE to Relay
         let create_cell = manager.create_first_hop(b"relay_x_pub_32_bytes____________").unwrap();
-        let res = relay.handle_cell(create_cell).unwrap().unwrap();
+        let res = relay.handle_cell(create_cell).await.unwrap().unwrap();
         assert_eq!(res.cell_type as u8, CellType::Created as u8);
         assert_eq!(res.circuit_id, 1001);
 
         // 3. Client sends EXTEND (Relay command 4) through the first hop
         let extend_cell = manager.extend("127.0.0.1:8081", b"node2_x_pub_32_bytes____________").unwrap();
-        let res2 = relay.handle_cell(extend_cell).unwrap().unwrap();
+        let res2 = relay.handle_cell(extend_cell).await.unwrap().unwrap();
         
         // Decriptar a resposta EXTENDED (simulada) do relay
         let (cmd, _) = manager.unwrap_relay_cell(res2).unwrap();
