@@ -1,8 +1,16 @@
-# BLACK CHANNEL 🛡️🔐 (Onion v10.0 Ultra)
+# BLACK CHANNEL 🛡️🔐
 
-**BLACK CHANNEL** is a high-performance, professional-grade **Onion Routing Protocol** built in Rust. It leverages state-of-the-art cryptography (X25519, Ed25519) and anonymity techniques to provide a resilient, specialist-grade private communication infrastructure.
+**BLACK CHANNEL** is an **experimental** onion routing protocol written in Rust, built to study how anonymity networks work from the inside: dual-key identity, multi-signature directory consensus, an async mix-network pipeline, adaptive padding and Tor-style flow control.
 
-**Current Security Score**: **10 / 10** (Architect Grade) ⭐⭐⭐⭐⭐
+> ⚠️ **Do not use this to protect real communication.**
+> This is a learning project by a single author, with **no external security audit**.
+> Anonymity protocols earn trust through years of public scrutiny — this one has
+> had none. See [`rust/docs/security_self_assessment.md`](rust/docs/security_self_assessment.md)
+> for what is mitigated, what is only partially mitigated, and what is not
+> solvable in this design.
+
+**Verified state:** builds on stable Rust, **7/7 unit tests passing** (`cargo test`).
+That is automated testing — not formal verification, not fuzzing, not side-channel analysis.
 
 ---
 
@@ -71,5 +79,4 @@ cargo test -- --nocapture
 Just like the Linux Kernel, this code is free to be studied, modified, and distributed. We believe in the sovereignty of the user and the power of mathematical anonymity for all.
 
 ---
-*Developed by Douglas Scarello. Part of the Alpha Romeo Cyber-Security Project.*
-*Architect: Specialist-Grade Anonymity Research.*
+*Developed by Douglas Scarello as a study of anonymity network design.*
