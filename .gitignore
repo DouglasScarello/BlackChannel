@@ -1,13 +1,13 @@
+# Build
 rust/target/
-rust/Cargo.lock
-rust/poetry.lock
-rust/pyproject.toml
-simulation/
-node/
+
+# Identidade dos nós: chaves privadas X25519/Ed25519 geradas em runtime.
+# Essas duas regras existem porque uma chave privada ja vazou pro historico
+# deste repositorio uma vez (corrigido em 2026-08-16 com git filter-repo).
 identity/
-*.pyc
-__pycache__/
-*.lock
-.DS_Store
-village
 identity_backup*/
+
+.DS_Store
+
+# Resquicio da implementacao Python removida em 2026-12-01
+__pycache__/
